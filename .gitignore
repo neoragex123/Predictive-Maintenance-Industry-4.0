@@ -1,0 +1,11 @@
+# Fichiers de données
+data/raw/
+data/processed/
+*.parquet
+*.csv
+
+# Environnements et modèles
+__pycache__/
+*.pkl
+mlruns/
+.ipynb_checkpoints/

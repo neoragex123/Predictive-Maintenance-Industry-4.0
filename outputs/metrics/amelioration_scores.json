@@ -1,0 +1,27 @@
+{
+  "Baseline GBM": {
+    "MAE": 17.6511,
+    "RMSE": 30.0851,
+    "R2": -0.8831
+  },
+  "LightGBM": {
+    "MAE": 18.4523,
+    "RMSE": 31.2211,
+    "R2": -1.3693
+  },
+  "LightGBM + Rolling": {
+    "MAE": 19.5624,
+    "RMSE": 31.9902,
+    "R2": -1.8134
+  },
+  "LightGBM + Rolling + FS": {
+    "MAE": 17.8716,
+    "RMSE": 29.4965,
+    "R2": -1.5721
+  },
+  "Ensemble (LGBM+XGB+ET)": {
+    "MAE": 20.269,
+    "RMSE": 32.0576,
+    "R2": -1.8541
+  }
+}
