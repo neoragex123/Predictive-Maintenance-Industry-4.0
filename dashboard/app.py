@@ -5,16 +5,18 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import joblib
 import os
+from pathlib import Path
 import datetime
 
 # Configuration de la page
 st.set_page_config(page_title="Supervision PRONOSTIA", page_icon="🏭", layout="wide")
 
-# Chemins
-PROJECT_PATH = r'C:\\Users\\n.loutfi\\Desktop\\projet maintenance preventif v2'
-METRICS_PATH = os.path.join(PROJECT_PATH, 'outputs', 'metrics')
-MODELS_PATH = os.path.join(PROJECT_PATH, 'models')
-PROCESSED_PATH = os.path.join(PROJECT_PATH, 'data', 'processed')
+# Chemins — résolution dynamique (fonctionne sur toute machine)
+# dashboard/app.py est dans <projet_root>/dashboard/, donc on remonte d'un niveau
+PROJECT_PATH = Path(__file__).resolve().parent.parent
+METRICS_PATH = PROJECT_PATH / 'outputs' / 'metrics'
+MODELS_PATH  = PROJECT_PATH / 'models'
+PROCESSED_PATH = PROJECT_PATH / 'data' / 'processed'
 
 @st.cache_data
 def load_data_and_model():
@@ -39,24 +41,30 @@ def get_status(rul):
     else: return "🔴 Critique"
 
 def compute_rolling(b_df):
+    """Calcul des features rolling alignées avec le modèle NB06 (sans leakage)."""
     b1 = b_df.sort_values('time_index').copy()
     window = 15
-    key = ['h_rms','v_rms','h_kurtosis','h_crest_factor','temp_mean']
+    # Features rolling — identiques au NB06 (add_rolling_clean)
+    key = ['h_rms','v_rms','h_kurtosis','h_crest_factor','h_energy',
+           'v_kurtosis','h_peak_to_peak','temp_mean','temp_max']
     for f in key:
         if f in b1.columns:
             b1[f'{f}_rmean'] = b1[f].rolling(window, min_periods=1).mean()
             b1[f'{f}_rstd']  = b1[f].rolling(window, min_periods=1).std().fillna(0)
-            b1[f'{f}_diff']  = b1[f].diff().fillna(0)
-            b1[f'{f}_slope'] = b1[f].diff(window).fillna(0) / window
+            b1[f'{f}_diff1'] = b1[f].diff(1).fillna(0)
+            b1[f'{f}_diff5'] = b1[f].diff(5).fillna(0)
+    # Health Indicators normalisés par bearing (comme NB06)
     if 'h_rms' in b1.columns:
-        b1['hi'] = (b1['h_rms'] - b1['h_rms'].min()) / (b1['h_rms'].max() - b1['h_rms'].min() + 1e-10)
-    total_life_b1 = len(b1)
-    b1['life_fraction'] = b1['time_index'] / total_life_b1
+        b1['hi_rms_norm'] = (b1['h_rms'] - b1['h_rms'].min()) / (b1['h_rms'].max() - b1['h_rms'].min() + 1e-10)
+    if 'h_kurtosis' in b1.columns:
+        b1['hi_kurt_norm'] = (b1['h_kurtosis'] - b1['h_kurtosis'].min()) / (b1['h_kurtosis'].max() - b1['h_kurtosis'].min() + 1e-10)
+    # PAS de life_fraction (= leakage en production)
+    # Créer les colonnes manquantes attendues par le modèle
     for f in features:
         if f not in b1.columns:
             b1[f] = 0.0
     
-    # Pre-calculate RUL predictions
+    # Prédictions RUL
     X_input = b1[features].fillna(0).values
     preds = model.predict(X_input)
     b1['RUL_pred'] = np.clip(preds, 0.0, 1.0)
@@ -83,23 +91,37 @@ if page == "🌍 1. Vue Globale":
     st.title("🌍 Vue globale des équipements")
     st.markdown("Aperçu en temps réel de l'état de l'ensemble du parc de machines.")
     
-    # On simule un "instant T" pour chaque bearing (par ex le 3/4 de sa vie) pour avoir de la diversité
+    # On simule un "instant T" différent pour chaque roulement pour avoir de la diversité (comme dans une vraie usine)
+    demo_fractions = {
+        'Bearing1_1': -15,               # Fin de vie (Critique)
+        'Bearing1_2': 0.75,              # 75% de sa vie (Dégradation)
+        'Bearing2_1': 0.30,              # 30% de sa vie (Normal)
+        'Bearing2_2': 0.50,              # 50% de sa vie (Normal)
+        'Bearing3_1': -5,                # Panne imminente (Critique)
+        'Bearing3_2': 0.85               # 85% de sa vie (Dégradation)
+    }
+    
     global_data = []
     for b in bearings:
         df_b = df_raw[df_raw['bearing_id'] == b]
-        # Prenons un snapshot vers la fin pour avoir des alertes, ou milieu
-        # Pour la démo, on prend le dernier snapshot
         df_b_proc = compute_rolling(df_b)
-        last_row = df_b_proc.iloc[-15] if len(df_b_proc) > 15 else df_b_proc.iloc[-1]
         
-        rul_est = last_row['RUL_pred']
+        # On choisit l'instant T selon notre dictionnaire de démo
+        frac = demo_fractions.get(b, 0.5)
+        if isinstance(frac, int) and frac < 0:
+            target_row = df_b_proc.iloc[frac] if len(df_b_proc) > abs(frac) else df_b_proc.iloc[-1]
+        else:
+            idx = int(len(df_b_proc) * frac)
+            target_row = df_b_proc.iloc[idx]
+        
+        rul_est = target_row['RUL_pred']
         
         global_data.append({
             "Identifiant": b,
             "RUL estimé (%)": f"{rul_est*100:.1f} %",
             "Statut": get_status(rul_est),
-            "Température moy.": f"{last_row.get('temp_mean', 0):.1f} °C",
-            "Vibration RMS (h)": f"{last_row.get('h_rms', 0):.3f} g",
+            "Température moy.": f"{target_row.get('temp_mean', 0):.1f} °C",
+            "Vibration RMS (h)": f"{target_row.get('h_rms', 0):.3f} g",
             "Date estimée panne": (datetime.datetime.now() + datetime.timedelta(hours=float(rul_est)*100)).strftime("%Y-%m-%d %H:00")
         })
     

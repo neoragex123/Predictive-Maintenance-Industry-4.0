@@ -4,20 +4,20 @@
     "XGBoostRegressor": 20.0655,
     "ExtraTreesRegressor": 19.6293,
     "GradientBoostingRegressor": 17.6511,
-    "CNN 1D": 48.3702
+    "CNN 1D": 64.8002
   },
   "RMSE": {
     "RandomForestRegressor": 31.1511,
     "XGBoostRegressor": 33.8918,
     "ExtraTreesRegressor": 32.1938,
     "GradientBoostingRegressor": 30.0851,
-    "CNN 1D": 67.4307
+    "CNN 1D": 78.0385
   },
   "R2": {
     "RandomForestRegressor": -1.3399,
     "XGBoostRegressor": -1.9879,
     "ExtraTreesRegressor": -1.5028,
     "GradientBoostingRegressor": -0.8831,
-    "CNN 1D": -22.5596
+    "CNN 1D": -19.242
   }
 }

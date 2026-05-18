@@ -5,6 +5,9 @@ matplotlib
 seaborn
 scikit-learn
 xgboost
+lightgbm
 joblib
-tensorflow
 tqdm
+streamlit
+mlflow
+pyarrow
